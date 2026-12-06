@@ -14,13 +14,34 @@ import {
 
 const router = express.Router();
 
-// Add category
-router.post("/", protect, adminOnly, createCategory);
+// ==========================================
+// ALL ROUTES REQUIRE ADMIN AUTHENTICATION
+// ==========================================
 
-// Update category
-router.put("/:id", protect, adminOnly, updateCategory);
+// GET is handled by public categoryRoutes.
 
-// Delete category
-router.delete("/:id", protect, adminOnly, deleteCategory);
+// CREATE MAIN CATEGORY OR SUBCATEGORY
+router.post(
+  "/",
+  protect,
+  adminOnly,
+  createCategory
+);
+
+// UPDATE MAIN CATEGORY OR SUBCATEGORY
+router.put(
+  "/:id",
+  protect,
+  adminOnly,
+  updateCategory
+);
+
+// DELETE MAIN CATEGORY OR SUBCATEGORY
+router.delete(
+  "/:id",
+  protect,
+  adminOnly,
+  deleteCategory
+);
 
 export default router;
