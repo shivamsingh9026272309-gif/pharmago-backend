@@ -1,21 +1,47 @@
 
 import mongoose, { Schema, Document } from "mongoose";
 
-export interface ICategory extends Document {
-  categoryName: string;
+// Subcategory Type
+export interface ISubCategory {
+  name: string;
   slug: string;
-  level: "main" | "sub";
-  parentCategoryId?: mongoose.Types.ObjectId;
-  description?: string;
-  categoryImage?: string;
-  icon?: string;
-  sortOrder: number;
-  isActive: boolean;
 }
 
+// Main Category Type
+export interface ICategory extends Document {
+  name: string;
+  slug: string;
+  isActive: boolean;
+  subcategories: ISubCategory[];
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+// Subcategory Schema
+const subCategorySchema = new Schema<ISubCategory>(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true
+    },
+
+    slug: {
+      type: String,
+      required: true,
+      lowercase: true,
+      trim: true
+    }
+  },
+  {
+    _id: false
+  }
+);
+
+// Main Category Schema
 const categorySchema = new Schema<ICategory>(
   {
-    categoryName: {
+    name: {
       type: String,
       required: true,
       trim: true
@@ -29,40 +55,14 @@ const categorySchema = new Schema<ICategory>(
       trim: true
     },
 
-    level: {
-      type: String,
-      enum: ["main", "sub"],
-      required: true,
-      default: "main"
-    },
-
-    parentCategoryId: {
-      type: Schema.Types.ObjectId,
-      ref: "Category",
-      default: null
-    },
-
-    description: {
-      type: String,
-      trim: true
-    },
-
-    categoryImage: {
-      type: String
-    },
-
-    icon: {
-      type: String
-    },
-
-    sortOrder: {
-      type: Number,
-      default: 0
-    },
-
     isActive: {
       type: Boolean,
       default: true
+    },
+
+    subcategories: {
+      type: [subCategorySchema],
+      default: []
     }
   },
   {
@@ -70,7 +70,7 @@ const categorySchema = new Schema<ICategory>(
   }
 );
 
-categorySchema.index({ level: 1, parentCategoryId: 1 });
+categorySchema.index({ isActive: 1 });
 
 const Category = mongoose.model<ICategory>(
   "Category",
