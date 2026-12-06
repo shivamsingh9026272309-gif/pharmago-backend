@@ -3,6 +3,10 @@ import { Request, Response } from "express";
 import User from "../models/User.js";
 import jwt from "jsonwebtoken";
 
+// ==========================================
+// GENERATE JWT TOKEN
+// ==========================================
+
 const generateToken = (userId: string): string => {
   const secret = process.env.JWT_SECRET;
 
@@ -17,7 +21,10 @@ const generateToken = (userId: string): string => {
   );
 };
 
-// REGISTER
+// ==========================================
+// REGISTER USER
+// ==========================================
+
 export const registerUser = async (
   req: Request,
   res: Response
@@ -25,7 +32,12 @@ export const registerUser = async (
   try {
     const { name, email, phone, password } = req.body;
 
-    if (!name || !phone || !password) {
+    const cleanName = String(name || "").trim();
+    const cleanPhone = String(phone || "").trim();
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanPassword = String(password || "");
+
+    if (!cleanName || !cleanPhone || !cleanPassword) {
       res.status(400).json({
         success: false,
         message: "Name, phone and password are required"
@@ -33,7 +45,7 @@ export const registerUser = async (
       return;
     }
 
-    if (String(password).length < 8) {
+    if (cleanPassword.length < 8) {
       res.status(400).json({
         success: false,
         message: "Password must be at least 8 characters"
@@ -42,23 +54,36 @@ export const registerUser = async (
     }
 
     const existingUser = await User.findOne({
-      phone: String(phone).trim()
+      $or: [
+        { phone: cleanPhone },
+        ...(cleanEmail ? [{ email: cleanEmail }] : [])
+      ]
     });
 
     if (existingUser) {
       res.status(409).json({
         success: false,
-        message: "Phone number already registered"
+        message: "Phone number or email already registered"
       });
       return;
     }
 
-    const user = await User.create({
-      name,
-      email,
-      phone: String(phone).trim(),
-      password
-    });
+    const userData: {
+      name: string;
+      phone: string;
+      password: string;
+      email?: string;
+    } = {
+      name: cleanName,
+      phone: cleanPhone,
+      password: cleanPassword
+    };
+
+    if (cleanEmail) {
+      userData.email = cleanEmail;
+    }
+
+    const user = await User.create(userData);
 
     const token = generateToken(user._id.toString());
 
@@ -74,8 +99,19 @@ export const registerUser = async (
         role: user.role
       }
     });
+
   } catch (error) {
     console.error("Registration error:", error);
+
+    const mongoError = error as { code?: number };
+
+    if (mongoError.code === 11000) {
+      res.status(409).json({
+        success: false,
+        message: "Phone number or email already registered"
+      });
+      return;
+    }
 
     res.status(500).json({
       success: false,
@@ -84,7 +120,10 @@ export const registerUser = async (
   }
 };
 
-// LOGIN
+// ==========================================
+// LOGIN USER
+// ==========================================
+
 export const loginUser = async (
   req: Request,
   res: Response
@@ -92,7 +131,10 @@ export const loginUser = async (
   try {
     const { phone, password } = req.body;
 
-    if (!phone || !password) {
+    const cleanPhone = String(phone || "").trim();
+    const cleanPassword = String(password || "");
+
+    if (!cleanPhone || !cleanPassword) {
       res.status(400).json({
         success: false,
         message: "Phone and password are required"
@@ -101,7 +143,7 @@ export const loginUser = async (
     }
 
     const user = await User.findOne({
-      phone: String(phone).trim()
+      phone: cleanPhone
     }).select("+password");
 
     if (!user || !user.isActive) {
@@ -112,9 +154,7 @@ export const loginUser = async (
       return;
     }
 
-    const isMatch = await user.comparePassword(
-      String(password)
-    );
+    const isMatch = await user.comparePassword(cleanPassword);
 
     if (!isMatch) {
       res.status(401).json({
@@ -138,6 +178,7 @@ export const loginUser = async (
         role: user.role
       }
     });
+
   } catch (error) {
     console.error("Login error:", error);
 
