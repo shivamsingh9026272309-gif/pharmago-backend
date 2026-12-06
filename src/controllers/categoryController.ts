@@ -1,18 +1,18 @@
 
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import Category from "../models/Category.js";
 
-// GET ALL ACTIVE CATEGORIES
+// GET ALL ACTIVE MAIN CATEGORIES
 export const getCategories = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
     const categories = await Category.find({
-      isActive: true,
-      level: "main"
+      isActive: true
     })
-      .sort({ sortOrder: 1 })
+      .sort({ name: 1 })
       .lean();
 
     res.status(200).json({
@@ -30,7 +30,7 @@ export const getCategories = async (
   }
 };
 
-// GET SUBCATEGORIES
+// GET SUBCATEGORIES BY MAIN CATEGORY ID
 export const getSubCategories = async (
   req: Request,
   res: Response
@@ -38,23 +38,39 @@ export const getSubCategories = async (
   try {
     const { parentId } = req.params;
 
-    const subcategories = await Category.find({
-      parentCategoryId: parentId,
-      level: "sub",
+    if (!mongoose.Types.ObjectId.isValid(parentId)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid category ID"
+      });
+      return;
+    }
+
+    const category = await Category.findOne({
+      _id: parentId,
       isActive: true
-    })
-      .sort({ sortOrder: 1 })
-      .lean();
+    }).lean();
+
+    if (!category) {
+      res.status(404).json({
+        success: false,
+        message: "Category not found"
+      });
+      return;
+    }
+
+    const subcategories = category.subcategories || [];
 
     res.status(200).json({
       success: true,
       total: subcategories.length,
+      categoryName: category.name,
       subcategories
     });
   } catch (error) {
     console.error("Subcategory error:", error);
 
-    res.status(400).json({
+    res.status(500).json({
       success: false,
       message: "Unable to fetch subcategories"
     });
