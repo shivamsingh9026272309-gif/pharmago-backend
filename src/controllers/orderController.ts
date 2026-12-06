@@ -1,8 +1,12 @@
 
 import { Request, Response } from "express";
 import mongoose from "mongoose";
-import Order from "../models/Order.js";
+import Order, { type IOrder } from "../models/Order.js";
 import Medicine from "../models/Medicine.js";
+
+// ==========================================
+// AUTHENTICATED USER TYPE
+// ==========================================
 
 interface AuthRequest extends Request {
   user?: {
@@ -11,12 +15,15 @@ interface AuthRequest extends Request {
   };
 }
 
+// ==========================================
 // CREATE NEW ORDER
+// ==========================================
+
 export const createOrder = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
-  const session = await mongoose.startSession();
+  let session: mongoose.ClientSession | null = null;
 
   try {
     const userId = req.user?.id;
@@ -29,11 +36,7 @@ export const createOrder = async (
       return;
     }
 
-    const {
-      items,
-      deliveryAddress,
-      paymentMethod
-    } = req.body;
+    const { items, deliveryAddress, paymentMethod } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
       res.status(400).json({
@@ -63,27 +66,34 @@ export const createOrder = async (
       return;
     }
 
-    const orderItems: {
-      medicineId: mongoose.Types.ObjectId;
-      name: string;
-      image?: string;
-      quantity: number;
-      price: number;
-    }[] = [];
+    // Validate all order items before transaction
+    for (const item of items) {
+      const quantity = Number(item?.quantity);
 
-    let subtotal = 0;
+      if (
+        !mongoose.isValidObjectId(item?.medicineId) ||
+        !Number.isInteger(quantity) ||
+        quantity < 1
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid medicine or quantity"
+        });
+        return;
+      }
+    }
+
+    session = await mongoose.startSession();
+
+    let createdOrder: IOrder | null = null;
 
     await session.withTransaction(async () => {
+      // Reset values on every transaction attempt
+      const orderItems: IOrder["items"] = [];
+      let subtotal = 0;
+
       for (const item of items) {
         const quantity = Number(item.quantity);
-
-        if (
-          !mongoose.isValidObjectId(item.medicineId) ||
-          !Number.isInteger(quantity) ||
-          quantity < 1
-        ) {
-          throw new Error("Invalid medicine or quantity");
-        }
 
         const medicine = await Medicine.findOneAndUpdate(
           {
@@ -106,7 +116,9 @@ export const createOrder = async (
           );
         }
 
-        subtotal += medicine.price * quantity;
+        const itemTotal = medicine.price * quantity;
+
+        subtotal += itemTotal;
 
         orderItems.push({
           medicineId: medicine._id,
@@ -139,38 +151,65 @@ export const createOrder = async (
         { session }
       );
 
-      res.locals.createdOrder = orders[0];
+      createdOrder = orders[0];
     });
+
+    if (!createdOrder) {
+      throw new Error("Order could not be created");
+    }
 
     res.status(201).json({
       success: true,
       message: "Order placed successfully",
-      order: res.locals.createdOrder
+      order: createdOrder
     });
 
   } catch (error) {
     console.error("Create order error:", error);
 
-    res.status(400).json({
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Unable to place order";
+
+    const statusCode = message.includes("insufficient stock") ||
+      message.includes("Medicine unavailable")
+      ? 409
+      : 400;
+
+    res.status(statusCode).json({
       success: false,
-      message:
-        error instanceof Error
-          ? error.message
-          : "Unable to place order"
+      message
     });
+
   } finally {
-    await session.endSession();
+    if (session) {
+      await session.endSession();
+    }
   }
 };
 
+// ==========================================
 // GET CUSTOMER ORDERS
+// ==========================================
+
 export const getMyOrders = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        message: "Please login first"
+      });
+      return;
+    }
+
     const orders = await Order.find({
-      userId: req.user?.id
+      userId
     }).sort({ createdAt: -1 });
 
     res.status(200).json({
@@ -178,7 +217,10 @@ export const getMyOrders = async (
       total: orders.length,
       orders
     });
+
   } catch (error) {
+    console.error("Get orders error:", error);
+
     res.status(500).json({
       success: false,
       message: "Unable to fetch orders"
@@ -186,13 +228,27 @@ export const getMyOrders = async (
   }
 };
 
+// ==========================================
 // GET SINGLE ORDER
+// ==========================================
+
 export const getOrderById = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    const userId = req.user?.id;
+    const { id } = req.params;
+
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        message: "Please login first"
+      });
+      return;
+    }
+
+    if (!mongoose.isValidObjectId(id)) {
       res.status(400).json({
         success: false,
         message: "Invalid order ID"
@@ -201,8 +257,8 @@ export const getOrderById = async (
     }
 
     const order = await Order.findOne({
-      _id: req.params.id,
-      userId: req.user?.id
+      _id: id,
+      userId
     });
 
     if (!order) {
@@ -217,7 +273,10 @@ export const getOrderById = async (
       success: true,
       order
     });
+
   } catch (error) {
+    console.error("Get order details error:", error);
+
     res.status(500).json({
       success: false,
       message: "Unable to fetch order details"
