@@ -2,6 +2,10 @@
 import { Request, Response } from "express";
 import User from "../models/User.js";
 
+// ==========================================
+// AUTHENTICATED USER TYPE
+// ==========================================
+
 interface AuthRequest extends Request {
   user?: {
     id: string;
@@ -9,13 +13,26 @@ interface AuthRequest extends Request {
   };
 }
 
-// Get logged-in user's profile
+// ==========================================
+// GET MY PROFILE
+// ==========================================
+
 export const getMyProfile = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {
-    const user = await User.findById(req.user?.id).select("-password");
+    const userId = req.user?.id;
+
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        message: "Please login first"
+      });
+      return;
+    }
+
+    const user = await User.findById(userId).select("-password");
 
     if (!user) {
       res.status(404).json({
@@ -29,7 +46,10 @@ export const getMyProfile = async (
       success: true,
       user
     });
+
   } catch (error) {
+    console.error("Get profile error:", error);
+
     res.status(500).json({
       success: false,
       message: "Failed to fetch profile"
@@ -37,21 +57,83 @@ export const getMyProfile = async (
   }
 };
 
-// Update logged-in user's profile
+// ==========================================
+// UPDATE MY PROFILE
+// ==========================================
+
 export const updateMyProfile = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
   try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        message: "Please login first"
+      });
+      return;
+    }
+
     const { name, email } = req.body;
 
-    const updateData: { name?: string; email?: string } = {};
+    const updateData: {
+      name?: string;
+      email?: string;
+    } = {};
 
-    if (name !== undefined) updateData.name = name;
-    if (email !== undefined) updateData.email = email;
+    if (name !== undefined) {
+      const cleanName = String(name).trim();
+
+      if (!cleanName) {
+        res.status(400).json({
+          success: false,
+          message: "Name cannot be empty"
+        });
+        return;
+      }
+
+      updateData.name = cleanName;
+    }
+
+    if (email !== undefined) {
+      const cleanEmail = String(email).trim().toLowerCase();
+
+      if (
+        cleanEmail &&
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid email address"
+        });
+        return;
+      }
+
+      if (cleanEmail) {
+        updateData.email = cleanEmail;
+      } else {
+        await User.findByIdAndUpdate(
+          userId,
+          { $unset: { email: 1 } }
+        );
+      }
+    }
+
+    if (
+      Object.keys(updateData).length === 0 &&
+      email === undefined
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "No profile information provided"
+      });
+      return;
+    }
 
     const user = await User.findByIdAndUpdate(
-      req.user?.id,
+      userId,
       { $set: updateData },
       {
         new: true,
@@ -72,7 +154,20 @@ export const updateMyProfile = async (
       message: "Profile updated successfully",
       user
     });
+
   } catch (error) {
+    console.error("Update profile error:", error);
+
+    const mongoError = error as { code?: number };
+
+    if (mongoError.code === 11000) {
+      res.status(409).json({
+        success: false,
+        message: "Email already registered"
+      });
+      return;
+    }
+
     res.status(400).json({
       success: false,
       message: "Failed to update profile"
