@@ -36,7 +36,7 @@ export const getSubCategories = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { parentId } = req.params;
+    const parentId = String(req.params.parentId ?? "");
 
     if (!mongoose.Types.ObjectId.isValid(parentId)) {
       res.status(400).json({
