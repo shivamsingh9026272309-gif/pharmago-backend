@@ -1,6 +1,10 @@
 
 import mongoose, { Schema, Document } from "mongoose";
 
+// ==========================================
+// MEDICINE TYPE
+// ==========================================
+
 export interface IMedicine extends Document {
   name: string;
   genericName?: string;
@@ -19,7 +23,13 @@ export interface IMedicine extends Document {
   precautions?: string;
   prescriptionRequired: boolean;
   isActive: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
+
+// ==========================================
+// MEDICINE SCHEMA
+// ==========================================
 
 const medicineSchema = new Schema<IMedicine>(
   {
@@ -31,12 +41,14 @@ const medicineSchema = new Schema<IMedicine>(
 
     genericName: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     company: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     category: {
@@ -47,7 +59,8 @@ const medicineSchema = new Schema<IMedicine>(
 
     subcategory: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     price: {
@@ -59,7 +72,13 @@ const medicineSchema = new Schema<IMedicine>(
     mrp: {
       type: Number,
       required: true,
-      min: 0
+      min: 0,
+      validate: {
+        validator: function (value: number) {
+          return value >= this.price;
+        },
+        message: "MRP cannot be less than selling price"
+      }
     },
 
     images: {
@@ -69,12 +88,14 @@ const medicineSchema = new Schema<IMedicine>(
 
     composition: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     packSize: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     stock: {
@@ -86,7 +107,8 @@ const medicineSchema = new Schema<IMedicine>(
 
     batchNumber: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     expiryDate: {
@@ -95,12 +117,14 @@ const medicineSchema = new Schema<IMedicine>(
 
     dosage: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     precautions: {
       type: String,
-      trim: true
+      trim: true,
+      default: ""
     },
 
     prescriptionRequired: {
@@ -114,12 +138,32 @@ const medicineSchema = new Schema<IMedicine>(
     }
   },
   {
-    timestamps: true
+    timestamps: true,
+    versionKey: false
   }
 );
 
-medicineSchema.index({ name: "text", genericName: "text" });
-medicineSchema.index({ category: 1, subcategory: 1 });
+// ==========================================
+// DATABASE INDEXES
+// ==========================================
+
+medicineSchema.index({
+  name: "text",
+  genericName: "text"
+});
+
+medicineSchema.index({
+  category: 1,
+  subcategory: 1
+});
+
+medicineSchema.index({
+  isActive: 1
+});
+
+// ==========================================
+// MEDICINE MODEL
+// ==========================================
 
 const Medicine = mongoose.model<IMedicine>(
   "Medicine",
