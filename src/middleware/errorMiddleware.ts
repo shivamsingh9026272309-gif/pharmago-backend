@@ -1,6 +1,10 @@
 
 import { Request, Response, NextFunction } from "express";
 
+// ==========================================
+// NOT FOUND MIDDLEWARE
+// ==========================================
+
 export const notFound = (
   req: Request,
   res: Response,
@@ -12,13 +16,22 @@ export const notFound = (
   });
 };
 
+// ==========================================
+// GLOBAL ERROR HANDLER
+// ==========================================
+
 export const errorHandler = (
   error: Error,
   req: Request,
   res: Response,
   next: NextFunction
 ): void => {
-  console.error(error.stack);
+  console.error("Backend Error:", error);
+
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
 
   res.status(500).json({
     success: false,
