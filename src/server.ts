@@ -35,10 +35,7 @@ app.use(express.json());
 
 const PORT = process.env.PORT || 5000;
 
-// ==========================================
 // WELCOME API
-// ==========================================
-
 app.get("/", (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
@@ -47,10 +44,7 @@ app.get("/", (req: Request, res: Response) => {
   });
 });
 
-// ==========================================
 // HEALTH CHECK API
-// ==========================================
-
 app.get("/api/health", (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
@@ -59,10 +53,7 @@ app.get("/api/health", (req: Request, res: Response) => {
   });
 });
 
-// ==========================================
-// CUSTOMER API ROUTES
-// ==========================================
-
+// CUSTOMER ROUTES
 app.use("/api/auth", authRoutes);
 app.use("/api/medicines", medicineRoutes);
 app.use("/api/categories", categoryRoutes);
@@ -71,29 +62,20 @@ app.use("/api/users", userRoutes);
 app.use("/api/addresses", addressRoutes);
 app.use("/api/order-tracking", orderTrackingRoutes);
 
-// ==========================================
-// ADMIN API ROUTES
-// ==========================================
-
+// ADMIN ROUTES
 app.use("/api/admin/medicines", adminMedicineRoutes);
 app.use("/api/admin/categories", adminCategoryRoutes);
 
-// ==========================================
 // ERROR HANDLING
-// ==========================================
-
 app.use(notFound);
 app.use(errorHandler);
 
-// ==========================================
 // START SERVER
-// ==========================================
-
 const startServer = async (): Promise<void> => {
   try {
     await connectDB();
 
-    app.listen(PORT, () => {
+    app.listen(PORT, "0.0.0.0", () => {
       console.log(
         `PharmaGo Backend running on port ${PORT}`
       );
