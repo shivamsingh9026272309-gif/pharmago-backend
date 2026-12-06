@@ -1,15 +1,23 @@
 
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import Medicine from "../models/Medicine.js";
 
+// ==========================================
 // GET ALL MEDICINES
+// ==========================================
+
 export const getMedicines = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(req.query.limit) || 20)
+    );
+
     const skip = (page - 1) * limit;
 
     const filter: Record<string, unknown> = {
@@ -17,11 +25,11 @@ export const getMedicines = async (
     };
 
     if (req.query.category) {
-      filter.category = req.query.category;
+      filter.category = String(req.query.category);
     }
 
     if (req.query.subcategory) {
-      filter.subcategory = req.query.subcategory;
+      filter.subcategory = String(req.query.subcategory);
     }
 
     if (req.query.search) {
@@ -32,10 +40,13 @@ export const getMedicines = async (
 
     const [medicines, total] = await Promise.all([
       Medicine.find(filter)
-        .select("name genericName company category subcategory price mrp images stock dosage precautions composition")
+        .select(
+          "name genericName company category subcategory price mrp images stock dosage precautions composition packSize prescriptionRequired"
+        )
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
 
       Medicine.countDocuments(filter)
     ]);
@@ -44,11 +55,14 @@ export const getMedicines = async (
       success: true,
       total,
       page,
+      limit,
       totalPages: Math.ceil(total / limit),
       medicines
     });
+
   } catch (error) {
-    console.error(error);
+    console.error("Get medicines error:", error);
+
     res.status(500).json({
       success: false,
       message: "Unable to fetch medicines"
@@ -56,16 +70,29 @@ export const getMedicines = async (
   }
 };
 
+// ==========================================
 // GET SINGLE MEDICINE
+// ==========================================
+
 export const getMedicineById = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid medicine ID"
+      });
+      return;
+    }
+
     const medicine = await Medicine.findOne({
-      _id: req.params.id,
+      _id: id,
       isActive: true
-    });
+    }).lean();
 
     if (!medicine) {
       res.status(404).json({
@@ -79,15 +106,21 @@ export const getMedicineById = async (
       success: true,
       medicine
     });
+
   } catch (error) {
-    res.status(400).json({
+    console.error("Get medicine error:", error);
+
+    res.status(500).json({
       success: false,
-      message: "Invalid medicine ID"
+      message: "Unable to fetch medicine"
     });
   }
 };
 
+// ==========================================
 // CREATE MEDICINE
+// ==========================================
+
 export const createMedicine = async (
   req: Request,
   res: Response
@@ -100,25 +133,42 @@ export const createMedicine = async (
       message: "Medicine added successfully",
       medicine
     });
+
   } catch (error) {
-    console.error(error);
+    console.error("Create medicine error:", error);
+
     res.status(400).json({
       success: false,
       message: "Unable to add medicine",
-      error: error instanceof Error ? error.message : "Invalid data"
+      error: error instanceof Error
+        ? error.message
+        : "Invalid medicine data"
     });
   }
 };
 
+// ==========================================
 // UPDATE MEDICINE
+// ==========================================
+
 export const updateMedicine = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid medicine ID"
+      });
+      return;
+    }
+
     const medicine = await Medicine.findByIdAndUpdate(
-      req.params.id,
-      req.body,
+      id,
+      { $set: req.body },
       {
         new: true,
         runValidators: true
@@ -138,7 +188,10 @@ export const updateMedicine = async (
       message: "Medicine updated successfully",
       medicine
     });
+
   } catch (error) {
+    console.error("Update medicine error:", error);
+
     res.status(400).json({
       success: false,
       message: "Unable to update medicine"
@@ -146,15 +199,28 @@ export const updateMedicine = async (
   }
 };
 
+// ==========================================
 // DELETE MEDICINE (SOFT DELETE)
+// ==========================================
+
 export const deleteMedicine = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid medicine ID"
+      });
+      return;
+    }
+
     const medicine = await Medicine.findByIdAndUpdate(
-      req.params.id,
-      { isActive: false },
+      id,
+      { $set: { isActive: false } },
       { new: true }
     );
 
@@ -170,8 +236,11 @@ export const deleteMedicine = async (
       success: true,
       message: "Medicine deactivated successfully"
     });
+
   } catch (error) {
-    res.status(400).json({
+    console.error("Delete medicine error:", error);
+
+    res.status(500).json({
       success: false,
       message: "Unable to delete medicine"
     });
