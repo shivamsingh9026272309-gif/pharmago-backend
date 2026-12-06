@@ -6,14 +6,19 @@ import dotenv from "dotenv";
 
 import connectDB from "./config/database.js";
 
+// Routes
 import authRoutes from "./routes/authRoutes.js";
 import medicineRoutes from "./routes/medicineRoutes.js";
 import categoryRoutes from "./routes/categoryRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import addressRoutes from "./routes/addressRoutes.js";
+
+// Admin Routes
 import adminMedicineRoutes from "./routes/adminMedicineRoutes.js";
 import adminCategoryRoutes from "./routes/adminCategoryRoutes.js";
 
+// Error Middleware
 import {
   notFound,
   errorHandler
@@ -29,7 +34,10 @@ app.use(express.json());
 
 const PORT = process.env.PORT || 5000;
 
-// Welcome API
+// ==========================================
+// WELCOME API
+// ==========================================
+
 app.get("/", (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
@@ -38,7 +46,10 @@ app.get("/", (req: Request, res: Response) => {
   });
 });
 
-// Health check API
+// ==========================================
+// HEALTH CHECK API
+// ==========================================
+
 app.get("/api/health", (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
@@ -47,29 +58,45 @@ app.get("/api/health", (req: Request, res: Response) => {
   });
 });
 
-// API Routes
+// ==========================================
+// CUSTOMER API ROUTES
+// ==========================================
+
 app.use("/api/auth", authRoutes);
 app.use("/api/medicines", medicineRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/addresses", addressRoutes);
 
-// Admin Routes
+// ==========================================
+// ADMIN API ROUTES
+// ==========================================
+
 app.use("/api/admin/medicines", adminMedicineRoutes);
 app.use("/api/admin/categories", adminCategoryRoutes);
 
-// Error Handling Middleware
+// ==========================================
+// ERROR HANDLING
+// ==========================================
+
 app.use(notFound);
 app.use(errorHandler);
 
-// Start Server
+// ==========================================
+// START SERVER
+// ==========================================
+
 const startServer = async (): Promise<void> => {
   try {
     await connectDB();
 
     app.listen(PORT, () => {
-      console.log(`PharmaGo Backend running on port ${PORT}`);
+      console.log(
+        `PharmaGo Backend running on port ${PORT}`
+      );
     });
+
   } catch (error) {
     console.error("Server startup failed:", error);
     process.exit(1);
@@ -77,3 +104,5 @@ const startServer = async (): Promise<void> => {
 };
 
 startServer();
+
+export default app;
