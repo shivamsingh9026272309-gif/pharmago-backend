@@ -6,13 +6,14 @@ import dotenv from "dotenv";
 
 import connectDB from "./config/database.js";
 
-// Routes
+// Customer Routes
 import authRoutes from "./routes/authRoutes.js";
 import medicineRoutes from "./routes/medicineRoutes.js";
 import categoryRoutes from "./routes/categoryRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import addressRoutes from "./routes/addressRoutes.js";
+import orderTrackingRoutes from "./routes/orderTrackingRoutes.js";
 
 // Admin Routes
 import adminMedicineRoutes from "./routes/adminMedicineRoutes.js";
@@ -68,6 +69,7 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/addresses", addressRoutes);
+app.use("/api/order-tracking", orderTrackingRoutes);
 
 // ==========================================
 // ADMIN API ROUTES
