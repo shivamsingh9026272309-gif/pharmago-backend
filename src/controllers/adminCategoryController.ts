@@ -132,7 +132,7 @@ export const updateCategory = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id ?? "");
 
     const {
       name,
@@ -265,7 +265,7 @@ export const deleteCategory = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id ?? "");
     const { subcategorySlug } = req.body || {};
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
