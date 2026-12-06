@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "create-admin": "tsx src/scripts/createAdmin.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -29,4 +30,3 @@
     "typescript": "^5.8.2"
   }
 }
-
