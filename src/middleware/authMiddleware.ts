@@ -1,7 +1,12 @@
 
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import User from "../models/User.js";
+
+// ==========================================
+// AUTHENTICATED USER TYPE
+// ==========================================
 
 interface AuthRequest extends Request {
   user?: {
@@ -10,7 +15,14 @@ interface AuthRequest extends Request {
   };
 }
 
-// Verify Login Token
+interface JwtPayload {
+  userId: string;
+}
+
+// ==========================================
+// VERIFY LOGIN TOKEN
+// ==========================================
+
 export const protect = async (
   req: Request,
   res: Response,
@@ -38,11 +50,23 @@ export const protect = async (
       return;
     }
 
-    const decoded = jwt.verify(token, secret) as {
-      userId: string;
-    };
+    const decoded = jwt.verify(token, secret);
 
-    const user = await User.findById(decoded.userId);
+    if (
+      typeof decoded === "string" ||
+      !decoded.userId ||
+      !mongoose.Types.ObjectId.isValid(decoded.userId)
+    ) {
+      res.status(401).json({
+        success: false,
+        message: "Invalid authentication token"
+      });
+      return;
+    }
+
+    const payload = decoded as JwtPayload;
+
+    const user = await User.findById(payload.userId);
 
     if (!user || !user.isActive) {
       res.status(401).json({
@@ -58,6 +82,7 @@ export const protect = async (
     };
 
     next();
+
   } catch (error) {
     res.status(401).json({
       success: false,
@@ -66,7 +91,10 @@ export const protect = async (
   }
 };
 
-// Admin Access Only
+// ==========================================
+// ADMIN ACCESS ONLY
+// ==========================================
+
 export const adminOnly = (
   req: Request,
   res: Response,
