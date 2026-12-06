@@ -79,7 +79,7 @@ export const getMedicineById = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id ?? "");
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       res.status(400).json({
@@ -156,7 +156,7 @@ export const updateMedicine = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id ?? "");
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       res.status(400).json({
@@ -208,7 +208,7 @@ export const deleteMedicine = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id ?? "");
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       res.status(400).json({
