@@ -3,27 +3,26 @@ import { Request, Response } from "express";
 import mongoose from "mongoose";
 import Category from "../models/Category.js";
 
-// Add new category
+// ==========================================
+// CREATE MAIN CATEGORY OR SUBCATEGORY
+// ==========================================
+
 export const createCategory = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
     const {
-      categoryName,
+      name,
       slug,
       level,
-      parentCategoryId,
-      description,
-      categoryImage,
-      icon,
-      sortOrder
+      parentCategoryId
     } = req.body;
 
-    if (!categoryName || !slug || !level) {
+    if (!name || !slug || !level) {
       res.status(400).json({
         success: false,
-        message: "Category name, slug and level are required"
+        message: "Name, slug and level are required"
       });
       return;
     }
@@ -31,69 +30,117 @@ export const createCategory = async (
     if (!["main", "sub"].includes(level)) {
       res.status(400).json({
         success: false,
-        message: "Invalid category level"
+        message: "Level must be main or sub"
       });
       return;
     }
 
-    if (level === "sub") {
-      if (
-        !parentCategoryId ||
-        !mongoose.Types.ObjectId.isValid(parentCategoryId)
-      ) {
-        res.status(400).json({
+    // CREATE MAIN CATEGORY
+    if (level === "main") {
+      const existing = await Category.findOne({ slug });
+
+      if (existing) {
+        res.status(409).json({
           success: false,
-          message: "Valid parent category is required"
+          message: "Category slug already exists"
         });
         return;
       }
 
-      const parent = await Category.findOne({
-        _id: parentCategoryId,
-        level: "main",
-        isActive: true
+      const category = await Category.create({
+        name,
+        slug,
+        isActive: true,
+        subcategories: []
       });
 
-      if (!parent) {
-        res.status(400).json({
-          success: false,
-          message: "Parent category not found"
-        });
-        return;
-      }
+      res.status(201).json({
+        success: true,
+        message: "Main category created successfully",
+        category
+      });
+
+      return;
     }
 
-    const category = await Category.create({
-      categoryName,
-      slug,
-      level,
-      parentCategoryId: level === "sub" ? parentCategoryId : undefined,
-      description,
-      categoryImage,
-      icon,
-      sortOrder
+    // CREATE SUBCATEGORY
+    if (
+      !parentCategoryId ||
+      !mongoose.Types.ObjectId.isValid(parentCategoryId)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Valid parent category ID is required"
+      });
+      return;
+    }
+
+    const parent = await Category.findOne({
+      _id: parentCategoryId,
+      isActive: true
     });
+
+    if (!parent) {
+      res.status(404).json({
+        success: false,
+        message: "Parent category not found"
+      });
+      return;
+    }
+
+    const duplicate = parent.subcategories.some(
+      (item) => item.slug === slug
+    );
+
+    if (duplicate) {
+      res.status(409).json({
+        success: false,
+        message: "Subcategory already exists"
+      });
+      return;
+    }
+
+    parent.subcategories.push({
+      name,
+      slug
+    });
+
+    await parent.save();
 
     res.status(201).json({
       success: true,
-      message: "Category created successfully",
-      category
+      message: "Subcategory created successfully",
+      category: parent
     });
+
   } catch (error) {
-    res.status(400).json({
+    console.error("Create category error:", error);
+
+    res.status(500).json({
       success: false,
-      message: "Failed to create category. Check whether slug already exists."
+      message: "Failed to create category"
     });
   }
 };
 
-// Update category
+// ==========================================
+// UPDATE MAIN CATEGORY OR SUBCATEGORY
+// ==========================================
+
 export const updateCategory = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
     const { id } = req.params;
+
+    const {
+      name,
+      slug,
+      subcategorySlug,
+      newSubcategoryName,
+      newSubcategorySlug
+    } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       res.status(400).json({
@@ -103,9 +150,82 @@ export const updateCategory = async (
       return;
     }
 
+    // UPDATE SUBCATEGORY
+    if (subcategorySlug) {
+      const parent = await Category.findOne({
+        _id: id,
+        isActive: true,
+        "subcategories.slug": subcategorySlug
+      });
+
+      if (!parent) {
+        res.status(404).json({
+          success: false,
+          message: "Subcategory not found"
+        });
+        return;
+      }
+
+      if (
+        newSubcategorySlug &&
+        newSubcategorySlug !== subcategorySlug
+      ) {
+        const duplicate = parent.subcategories.some(
+          (item) => item.slug === newSubcategorySlug
+        );
+
+        if (duplicate) {
+          res.status(409).json({
+            success: false,
+            message: "Subcategory slug already exists"
+          });
+          return;
+        }
+      }
+
+      const subcategory = parent.subcategories.find(
+        (item) => item.slug === subcategorySlug
+      );
+
+      if (!subcategory) {
+        res.status(404).json({
+          success: false,
+          message: "Subcategory not found"
+        });
+        return;
+      }
+
+      if (newSubcategoryName !== undefined) {
+        subcategory.name = newSubcategoryName;
+      }
+
+      if (newSubcategorySlug !== undefined) {
+        subcategory.slug = newSubcategorySlug;
+      }
+
+      await parent.save();
+
+      res.status(200).json({
+        success: true,
+        message: "Subcategory updated successfully",
+        category: parent
+      });
+
+      return;
+    }
+
+    // UPDATE MAIN CATEGORY
+    const updateData: {
+      name?: string;
+      slug?: string;
+    } = {};
+
+    if (name !== undefined) updateData.name = name;
+    if (slug !== undefined) updateData.slug = slug;
+
     const category = await Category.findByIdAndUpdate(
       id,
-      { $set: req.body },
+      { $set: updateData },
       {
         new: true,
         runValidators: true
@@ -125,21 +245,28 @@ export const updateCategory = async (
       message: "Category updated successfully",
       category
     });
+
   } catch (error) {
-    res.status(400).json({
+    console.error("Update category error:", error);
+
+    res.status(500).json({
       success: false,
       message: "Failed to update category"
     });
   }
 };
 
-// Soft delete category
+// ==========================================
+// DELETE MAIN CATEGORY OR SUBCATEGORY
+// ==========================================
+
 export const deleteCategory = async (
   req: Request,
   res: Response
 ): Promise<void> => {
   try {
     const { id } = req.params;
+    const { subcategorySlug } = req.body || {};
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       res.status(400).json({
@@ -149,9 +276,42 @@ export const deleteCategory = async (
       return;
     }
 
+    // DELETE SUBCATEGORY
+    if (subcategorySlug) {
+      const parent = await Category.findOneAndUpdate(
+        {
+          _id: id,
+          "subcategories.slug": subcategorySlug
+        },
+        {
+          $pull: {
+            subcategories: { slug: subcategorySlug }
+          }
+        },
+        { new: true }
+      );
+
+      if (!parent) {
+        res.status(404).json({
+          success: false,
+          message: "Subcategory not found"
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Subcategory deleted successfully",
+        category: parent
+      });
+
+      return;
+    }
+
+    // SOFT DELETE MAIN CATEGORY
     const category = await Category.findByIdAndUpdate(
       id,
-      { isActive: false },
+      { $set: { isActive: false } },
       { new: true }
     );
 
@@ -165,9 +325,12 @@ export const deleteCategory = async (
 
     res.status(200).json({
       success: true,
-      message: "Category deactivated successfully"
+      message: "Main category deactivated successfully"
     });
+
   } catch (error) {
+    console.error("Delete category error:", error);
+
     res.status(500).json({
       success: false,
       message: "Failed to delete category"
