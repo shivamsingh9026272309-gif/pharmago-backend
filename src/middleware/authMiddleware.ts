@@ -8,7 +8,7 @@ import User from "../models/User.js";
 // AUTHENTICATED USER TYPE
 // ==========================================
 
-interface AuthRequest extends Request {
+export interface AuthRequest extends Request {
   user?: {
     id: string;
     role: string;
@@ -24,7 +24,7 @@ interface JwtPayload {
 // ==========================================
 
 export const protect = async (
-  req: Request,
+  req: AuthRequest,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
@@ -76,7 +76,7 @@ export const protect = async (
       return;
     }
 
-    (req as AuthRequest).user = {
+    req.user = {
       id: user._id.toString(),
       role: user.role
     };
@@ -96,11 +96,11 @@ export const protect = async (
 // ==========================================
 
 export const adminOnly = (
-  req: Request,
+  req: AuthRequest,
   res: Response,
   next: NextFunction
 ): void => {
-  const user = (req as AuthRequest).user;
+  const user = req.user;
 
   if (!user || user.role !== "admin") {
     res.status(403).json({
