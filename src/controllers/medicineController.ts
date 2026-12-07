@@ -13,10 +13,7 @@ export const getMedicines = async (
 ): Promise<void> => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(
-      100,
-      Math.max(1, Number(req.query.limit) || 20)
-    );
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
 
     const skip = (page - 1) * limit;
 
@@ -126,7 +123,17 @@ export const createMedicine = async (
   res: Response
 ): Promise<void> => {
   try {
-    const medicine = await Medicine.create(req.body);
+    const medicineData = req.body;
+
+    if (!medicineData || typeof medicineData !== "object") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid medicine data"
+      });
+      return;
+    }
+
+    const medicine = await Medicine.create(medicineData);
 
     res.status(201).json({
       success: true,
@@ -166,9 +173,19 @@ export const updateMedicine = async (
       return;
     }
 
+    const medicineData = req.body;
+
+    if (!medicineData || typeof medicineData !== "object") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid medicine data"
+      });
+      return;
+    }
+
     const medicine = await Medicine.findByIdAndUpdate(
       id,
-      { $set: req.body },
+      { $set: medicineData },
       {
         new: true,
         runValidators: true
