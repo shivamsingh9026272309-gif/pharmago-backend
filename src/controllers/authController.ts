@@ -1,7 +1,7 @@
 
-import { Request, Response } from "express";
-import User from "../models/User.js";
+import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import User from "../models/User.js";
 
 // ==========================================
 // GENERATE JWT TOKEN
@@ -17,7 +17,10 @@ const generateToken = (userId: string): string => {
   return jwt.sign(
     { userId },
     secret,
-    { expiresIn: "7d" }
+    {
+      expiresIn: "7d",
+      algorithm: "HS256"
+    }
   );
 };
 
@@ -30,13 +33,16 @@ export const registerUser = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { name, email, phone, password } = req.body ?? {};
+    const body = req.body ?? {};
 
-    const cleanName = String(name || "").trim();
-    const cleanPhone = String(phone || "").trim();
-    const cleanEmail = String(email || "").trim().toLowerCase();
-    const cleanPassword = String(password || "");
+    const cleanName = String(body.name ?? "").trim();
+    const cleanPhone = String(body.phone ?? "").trim();
+    const cleanEmail = String(body.email ?? "")
+      .trim()
+      .toLowerCase();
+    const cleanPassword = String(body.password ?? "");
 
+    // Required fields
     if (!cleanName || !cleanPhone || !cleanPassword) {
       res.status(400).json({
         success: false,
@@ -45,19 +51,54 @@ export const registerUser = async (
       return;
     }
 
-    if (cleanPassword.length < 8) {
+    // Name validation
+    if (cleanName.length < 2 || cleanName.length > 100) {
       res.status(400).json({
         success: false,
-        message: "Password must be at least 8 characters"
+        message: "Name must be between 2 and 100 characters"
       });
       return;
     }
 
+    // Phone validation
+    if (!/^\+?[0-9]{10,15}$/.test(cleanPhone)) {
+      res.status(400).json({
+        success: false,
+        message: "Please enter a valid phone number"
+      });
+      return;
+    }
+
+    // Email validation
+    if (
+      cleanEmail &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address"
+      });
+      return;
+    }
+
+    // Password validation
+    if (cleanPassword.length < 8 || cleanPassword.length > 128) {
+      res.status(400).json({
+        success: false,
+        message: "Password must be between 8 and 128 characters"
+      });
+      return;
+    }
+
+    // Check existing user
+    const conditions = [{ phone: cleanPhone }];
+
+    if (cleanEmail) {
+      conditions.push({ email: cleanEmail });
+    }
+
     const existingUser = await User.findOne({
-      $or: [
-        { phone: cleanPhone },
-        ...(cleanEmail ? [{ email: cleanEmail }] : [])
-      ]
+      $or: conditions
     });
 
     if (existingUser) {
@@ -68,22 +109,16 @@ export const registerUser = async (
       return;
     }
 
-    const userData: {
-      name: string;
-      phone: string;
-      password: string;
-      email?: string;
-    } = {
+    // Create user
+    // Role is intentionally not accepted from request body.
+    // User model should assign the default role: customer.
+
+    const user = await User.create({
       name: cleanName,
       phone: cleanPhone,
+      ...(cleanEmail ? { email: cleanEmail } : {}),
       password: cleanPassword
-    };
-
-    if (cleanEmail) {
-      userData.email = cleanEmail;
-    }
-
-    const user = await User.create(userData);
+    });
 
     const token = generateToken(user._id.toString());
 
@@ -92,7 +127,7 @@ export const registerUser = async (
       message: "Registration successful",
       token,
       user: {
-        id: user._id,
+        id: user._id.toString(),
         name: user.name,
         email: user.email,
         phone: user.phone,
@@ -103,9 +138,12 @@ export const registerUser = async (
   } catch (error) {
     console.error("Registration error:", error);
 
-    const mongoError = error as { code?: number };
-
-    if (mongoError.code === 11000) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === 11000
+    ) {
       res.status(409).json({
         success: false,
         message: "Phone number or email already registered"
@@ -129,10 +167,10 @@ export const loginUser = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { phone, password } = req.body ?? {};
+    const body = req.body ?? {};
 
-    const cleanPhone = String(phone || "").trim();
-    const cleanPassword = String(password || "");
+    const cleanPhone = String(body.phone ?? "").trim();
+    const cleanPassword = String(body.password ?? "");
 
     if (!cleanPhone || !cleanPassword) {
       res.status(400).json({
@@ -142,6 +180,7 @@ export const loginUser = async (
       return;
     }
 
+    // Find user
     const user = await User.findOne({
       phone: cleanPhone
     }).select("+password");
@@ -154,6 +193,7 @@ export const loginUser = async (
       return;
     }
 
+    // Compare password using User model method
     const isMatch = await user.comparePassword(cleanPassword);
 
     if (!isMatch) {
@@ -164,6 +204,7 @@ export const loginUser = async (
       return;
     }
 
+    // Generate JWT
     const token = generateToken(user._id.toString());
 
     res.status(200).json({
@@ -171,7 +212,7 @@ export const loginUser = async (
       message: "Login successful",
       token,
       user: {
-        id: user._id,
+        id: user._id.toString(),
         name: user.name,
         email: user.email,
         phone: user.phone,
