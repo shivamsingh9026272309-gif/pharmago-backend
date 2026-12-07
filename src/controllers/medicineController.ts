@@ -1,7 +1,46 @@
 
-import { Request, Response } from "express";
+import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import Medicine from "../models/Medicine.js";
+
+// ==========================================
+// HELPER: VALIDATE REQUEST BODY
+// ==========================================
+
+const isValidObject = (data: unknown): data is Record<string, unknown> => {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    !Array.isArray(data)
+  );
+};
+
+const sanitizeMedicineData = (
+  data: Record<string, unknown>
+): Record<string, unknown> => {
+  const sanitized: Record<string, unknown> = {};
+
+  const blockedFields = [
+    "_id",
+    "__v",
+    "createdAt",
+    "updatedAt"
+  ];
+
+  for (const [key, value] of Object.entries(data)) {
+    if (
+      blockedFields.includes(key) ||
+      key.startsWith("$") ||
+      key.includes(".")
+    ) {
+      continue;
+    }
+
+    sanitized[key] = value;
+  }
+
+  return sanitized;
+};
 
 // ==========================================
 // GET ALL MEDICINES
@@ -12,8 +51,15 @@ export const getMedicines = async (
   res: Response
 ): Promise<void> => {
   try {
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const page = Math.max(
+      1,
+      Number(req.query.page) || 1
+    );
+
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(req.query.limit) || 20)
+    );
 
     const skip = (page - 1) * limit;
 
@@ -31,7 +77,7 @@ export const getMedicines = async (
 
     if (req.query.search) {
       filter.$text = {
-        $search: String(req.query.search)
+        $search: String(req.query.search).trim()
       };
     }
 
@@ -68,7 +114,7 @@ export const getMedicines = async (
 };
 
 // ==========================================
-// GET SINGLE MEDICINE
+// GET SINGLE MEDICINE BY ID
 // ==========================================
 
 export const getMedicineById = async (
@@ -115,7 +161,7 @@ export const getMedicineById = async (
 };
 
 // ==========================================
-// CREATE MEDICINE
+// CREATE MEDICINE (ADMIN)
 // ==========================================
 
 export const createMedicine = async (
@@ -123,15 +169,26 @@ export const createMedicine = async (
   res: Response
 ): Promise<void> => {
   try {
-    const medicineData = req.body;
-
-    if (!medicineData || typeof medicineData !== "object") {
+    if (!isValidObject(req.body)) {
       res.status(400).json({
         success: false,
         message: "Invalid medicine data"
       });
       return;
     }
+
+    const medicineData = sanitizeMedicineData(req.body);
+
+    if (Object.keys(medicineData).length === 0) {
+      res.status(400).json({
+        success: false,
+        message: "Medicine data is required"
+      });
+      return;
+    }
+
+    // Always create new medicines as active
+    medicineData.isActive = true;
 
     const medicine = await Medicine.create(medicineData);
 
@@ -155,7 +212,7 @@ export const createMedicine = async (
 };
 
 // ==========================================
-// UPDATE MEDICINE
+// UPDATE MEDICINE (ADMIN)
 // ==========================================
 
 export const updateMedicine = async (
@@ -173,9 +230,7 @@ export const updateMedicine = async (
       return;
     }
 
-    const medicineData = req.body;
-
-    if (!medicineData || typeof medicineData !== "object") {
+    if (!isValidObject(req.body)) {
       res.status(400).json({
         success: false,
         message: "Invalid medicine data"
@@ -183,12 +238,31 @@ export const updateMedicine = async (
       return;
     }
 
-    const medicine = await Medicine.findByIdAndUpdate(
-      id,
-      { $set: medicineData },
+    const medicineData = sanitizeMedicineData(req.body);
+
+    if (Object.keys(medicineData).length === 0) {
+      res.status(400).json({
+        success: false,
+        message: "No valid update fields provided"
+      });
+      return;
+    }
+
+    // Do not allow reactivation through this endpoint
+    delete medicineData.isActive;
+
+    const medicine = await Medicine.findOneAndUpdate(
+      {
+        _id: id,
+        isActive: true
+      },
+      {
+        $set: medicineData
+      },
       {
         new: true,
-        runValidators: true
+        runValidators: true,
+        context: "query"
       }
     );
 
@@ -211,13 +285,16 @@ export const updateMedicine = async (
 
     res.status(400).json({
       success: false,
-      message: "Unable to update medicine"
+      message: "Unable to update medicine",
+      error: error instanceof Error
+        ? error.message
+        : "Invalid medicine data"
     });
   }
 };
 
 // ==========================================
-// DELETE MEDICINE (SOFT DELETE)
+// DELETE MEDICINE (SOFT DELETE - ADMIN)
 // ==========================================
 
 export const deleteMedicine = async (
@@ -235,16 +312,26 @@ export const deleteMedicine = async (
       return;
     }
 
-    const medicine = await Medicine.findByIdAndUpdate(
-      id,
-      { $set: { isActive: false } },
-      { new: true }
+    const medicine = await Medicine.findOneAndUpdate(
+      {
+        _id: id,
+        isActive: true
+      },
+      {
+        $set: {
+          isActive: false
+        }
+      },
+      {
+        new: true,
+        runValidators: true
+      }
     );
 
     if (!medicine) {
       res.status(404).json({
         success: false,
-        message: "Medicine not found"
+        message: "Medicine not found or already deleted"
       });
       return;
     }
