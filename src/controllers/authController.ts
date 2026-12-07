@@ -91,7 +91,10 @@ export const registerUser = async (
     }
 
     // Check existing user
-    const conditions = [{ phone: cleanPhone }];
+    const conditions: Array<{
+      phone?: string;
+      email?: string;
+    }> = [{ phone: cleanPhone }];
 
     if (cleanEmail) {
       conditions.push({ email: cleanEmail });
