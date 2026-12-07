@@ -28,13 +28,20 @@ export const errorHandler = (
 ): void => {
   console.error("Backend Error:", error);
 
+  // If headers are already sent
   if (res.headersSent) {
     next(error);
     return;
   }
 
-  res.status(500).json({
+  const statusCode =
+    (error as Error & { statusCode?: number }).statusCode || 500;
+
+  res.status(statusCode).json({
     success: false,
-    message: "Internal Server Error"
+    message:
+      statusCode === 500
+        ? "Internal Server Error"
+        : error.message
   });
 };
