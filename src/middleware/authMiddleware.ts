@@ -1,6 +1,11 @@
 
-import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
+import type {
+  Request,
+  Response,
+  NextFunction
+} from "express";
+
+import jwt, { type JwtPayload as JsonWebTokenPayload } from "jsonwebtoken";
 import mongoose from "mongoose";
 import User from "../models/User.js";
 
@@ -15,7 +20,11 @@ export interface AuthRequest extends Request {
   };
 }
 
-interface JwtPayload {
+// ==========================================
+// JWT PAYLOAD TYPE
+// ==========================================
+
+interface TokenPayload extends JsonWebTokenPayload {
   userId: string;
 }
 
@@ -39,22 +48,37 @@ export const protect = async (
       return;
     }
 
-    const token = authHeader.split(" ")[1];
-    const secret = process.env.JWT_SECRET;
+    const token = authHeader.slice(7).trim();
 
-    if (!token || !secret) {
+    if (!token) {
       res.status(401).json({
         success: false,
-        message: "Invalid authentication"
+        message: "Authentication token missing"
       });
       return;
     }
 
-    const decoded = jwt.verify(token, secret);
+    const secret = process.env.JWT_SECRET;
+
+    if (!secret) {
+      console.error("JWT_SECRET is missing");
+
+      res.status(500).json({
+        success: false,
+        message: "Server authentication configuration error"
+      });
+      return;
+    }
+
+    // Verify JWT token
+    const decoded = jwt.verify(token, secret, {
+      algorithms: ["HS256"]
+    });
 
     if (
       typeof decoded === "string" ||
-      !decoded.userId ||
+      !("userId" in decoded) ||
+      typeof decoded.userId !== "string" ||
       !mongoose.Types.ObjectId.isValid(decoded.userId)
     ) {
       res.status(401).json({
@@ -64,9 +88,11 @@ export const protect = async (
       return;
     }
 
-    const payload = decoded as JwtPayload;
+    const payload = decoded as TokenPayload;
 
-    const user = await User.findById(payload.userId);
+    // Find user in MongoDB
+    const user = await User.findById(payload.userId)
+      .select("_id role isActive");
 
     if (!user || !user.isActive) {
       res.status(401).json({
@@ -76,17 +102,40 @@ export const protect = async (
       return;
     }
 
+    // Attach authenticated user
     req.user = {
       id: user._id.toString(),
-      role: user.role
+      role: String(user.role)
     };
 
     next();
 
   } catch (error) {
-    res.status(401).json({
+    if (
+      error instanceof jwt.TokenExpiredError
+    ) {
+      res.status(401).json({
+        success: false,
+        message: "Session expired. Please login again"
+      });
+      return;
+    }
+
+    if (
+      error instanceof jwt.JsonWebTokenError
+    ) {
+      res.status(401).json({
+        success: false,
+        message: "Invalid authentication token"
+      });
+      return;
+    }
+
+    console.error("Authentication error:", error);
+
+    res.status(500).json({
       success: false,
-      message: "Invalid or expired token"
+      message: "Authentication failed"
     });
   }
 };
@@ -100,9 +149,18 @@ export const adminOnly = (
   res: Response,
   next: NextFunction
 ): void => {
+
   const user = req.user;
 
-  if (!user || user.role !== "admin") {
+  if (!user) {
+    res.status(401).json({
+      success: false,
+      message: "Please login first"
+    });
+    return;
+  }
+
+  if (user.role !== "admin") {
     res.status(403).json({
       success: false,
       message: "Admin access denied"
