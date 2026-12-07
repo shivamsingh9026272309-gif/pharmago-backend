@@ -1,8 +1,9 @@
 
+import "dotenv/config";
+
 import express, { Request, Response } from "express";
 import cors from "cors";
 import helmet from "helmet";
-import dotenv from "dotenv";
 
 import connectDB from "./config/database.js";
 
@@ -24,8 +25,6 @@ import {
   notFound,
   errorHandler
 } from "./middleware/errorMiddleware.js";
-
-dotenv.config();
 
 const app = express();
 
