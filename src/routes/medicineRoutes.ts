@@ -3,7 +3,7 @@ import express from "express";
 
 import {
   getMedicines,
-  getMedicineById
+  getMedicineById,
 } from "../controllers/medicineController.js";
 
 const router = express.Router();
