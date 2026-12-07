@@ -30,7 +30,7 @@ export const registerUser = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { name, email, phone, password } = req.body;
+    const { name, email, phone, password } = req.body ?? {};
 
     const cleanName = String(name || "").trim();
     const cleanPhone = String(phone || "").trim();
@@ -129,7 +129,7 @@ export const loginUser = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { phone, password } = req.body;
+    const { phone, password } = req.body ?? {};
 
     const cleanPhone = String(phone || "").trim();
     const cleanPassword = String(password || "");
