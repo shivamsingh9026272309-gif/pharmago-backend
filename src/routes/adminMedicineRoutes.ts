@@ -4,23 +4,27 @@ import express from "express";
 import {
   createMedicine,
   updateMedicine,
-  deleteMedicine
+  deleteMedicine,
 } from "../controllers/medicineController.js";
 
 import {
   protect,
-  adminOnly
+  adminOnly,
 } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-// Add new medicine
-router.post("/", protect, adminOnly, createMedicine);
+// Apply authentication and admin authorization
+router.use(protect);
+router.use(adminOnly);
 
-// Update medicine
-router.put("/:id", protect, adminOnly, updateMedicine);
+// Add new medicine
+router.post("/", createMedicine);
+
+// Update existing medicine
+router.put("/:id", updateMedicine);
 
 // Delete medicine
-router.delete("/:id", protect, adminOnly, deleteMedicine);
+router.delete("/:id", deleteMedicine);
 
 export default router;
