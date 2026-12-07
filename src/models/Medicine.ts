@@ -74,7 +74,7 @@ const medicineSchema = new Schema<IMedicine>(
       required: true,
       min: 0,
       validate: {
-        validator: function (value: number) {
+        validator: function (this: IMedicine, value: number) {
           return value >= this.price;
         },
         message: "MRP cannot be less than selling price"
